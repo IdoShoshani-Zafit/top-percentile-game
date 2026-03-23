@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניהול האחוזון העליון</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #ecf0f1; margin: 0; }
+        .control-panel { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
+        button { padding: 12px 20px; margin: 5px; font-size: 16px; font-weight: bold; cursor: pointer; border: none; border-radius: 5px; color: white; transition: 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .btn-start { background-color: #27ae60; } .btn-start:hover { background-color: #2ecc71; transform: translateY(-2px); }
+        .btn-next { background-color: #3498db; } .btn-next:hover { background-color: #2980b9; transform: translateY(-2px); }
+        .btn-end { background-color: #c0392b; } .btn-end:hover { background-color: #e74c3c; transform: translateY(-2px); }
+        .score-panel { margin-top: 20px; padding-top: 20px; border-top: 2px dashed #bdc3c7; background-color: #f8f9fa; border-radius: 8px; padding-bottom: 10px; }
+        .btn-score { background-color: #e67e22; border-radius: 50%; width: 50px; height: 50px; padding: 0; margin: 0 10px; font-size: 22px; }
+        .btn-score:hover { background-color: #d35400; transform: scale(1.1); }
+        .status-bar { background-color: #2c3e50; color: white; padding: 10px 20px; border-radius: 5px; font-size: 20px; margin-bottom: 15px; display: inline-block; font-weight: bold; }
+        table { width: 100%; max-width: 800px; margin: 20px auto; border-collapse: collapse; background: white; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        th, td { border: 1px solid #bdc3c7; padding: 12px; text-align: center; font-size: 18px; }
+        th { background-color: #2c3e50; color: white; }
+        .footer-credit { margin-top: 40px; font-size: 12px; color: #7f8c8d; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <h1 style="text-align: center; color: #2c3e50;">לוח בקרה למורה - האחוזון העליון</h1>
+
+    <div class="control-panel">
+        <div class="status-bar" id="currentStatusDisplay">מצב: ממתין להתחלה</div>
+        <br>
+        <button class="btn-start" onclick="setGameState('playing', 1, true)">▶ התחל משחק (שאלה 1)</button>
+        <button class="btn-next" onclick="nextQuestion()">⏭️ פתח הצבעה לשאלה הבאה</button>
+        <button class="btn-end" onclick="setGameState('ended', 0, false)">⏹️ סיום משחק ואיפוס משתתפים</button>
+        
+        <div class="score-panel">
+            <div style="font-size: 18px; font-weight: bold; margin-bottom: 15px; color: #2c3e50;">סגור הצבעה וחשב ניקוד - לחץ על התשובה הנכונה:</div>
+            <button class="btn-score" onclick="scoreQuestion(0)">1</button>
+            <button class="btn-score" onclick="scoreQuestion(1)">2</button>
+            <button class="btn-score" onclick="scoreQuestion(2)">3</button>
+            <button class="btn-score" onclick="scoreQuestion(3)">4</button>
+        </div>
+    </div>
+
+    <h2 style="text-align: center;">טבלת משתתפים</h2>
+    <table>
+        <thead><tr><th>שם התלמיד</th><th>ניקוד</th><th>סימן תשובה (1-4)</th></tr></thead>
+        <tbody id="playersTableBody"></tbody>
+    </table>
+    <div class="footer-credit">מחשבה עידו שושני | ביצוע GEMINI</div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBG3W581QLvOO5EKnLdVR_k38aWJ86jr4Y",
+            authDomain: "toppercentilegame.firebaseapp.com",
+            databaseURL: "https://toppercentilegame-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "toppercentilegame",
+            storageBucket: "toppercentilegame.firebasestorage.app",
+            messagingSenderId: "1069121231011",
+            appId: "1:1069121231011:web:6d2d0e78224770fe800716"
+        };
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        onValue(ref(db, 'gameState'), (snapshot) => {
+            const state = snapshot.val();
+            const display = document.getElementById('currentStatusDisplay');
+            if(state) {
+                if(state.status === 'waiting') { display.innerText = "מצב: ממתין להתחלה"; display.style.backgroundColor = "#2c3e50"; }
+                else if (state.status === 'ended') { display.innerText = "מצב: המשחק הסתיים"; display.style.backgroundColor = "#c0392b"; }
+                else if (state.status === 'playing') {
+                    if (state.accepting) { display.innerText = `שאלה ${state.questionNum} פתוחה להצבעה`; display.style.backgroundColor = "#27ae60"; } 
+                    else { display.innerText = `שאלה ${state.questionNum} סגורה להצבעה`; display.style.backgroundColor = "#e67e22"; }
+                }
+            }
+        });
+
+        onValue(ref(db, 'players'), (snapshot) => {
+            const players = snapshot.val();
+            const tbody = document.getElementById('playersTableBody');
+            tbody.innerHTML = "";
+            if(players) {
+                Object.values(players).forEach(p => {
+                    let ansText = (p.currentAnswer !== null && p.currentAnswer !== undefined) ? parseInt(p.currentAnswer) + 1 : "-";
+                    tbody.innerHTML += `<tr><td>${p.name}</td><td><strong>${p.score}</strong></td><td style="font-weight:bold; font-size:22px; color:#2980b9;">${ansText}</td></tr>`;
+                });
+            } else { tbody.innerHTML = `<tr><td colspan="3">אין משתתפים מחוברים כרגע</td></tr>`; }
+        });
+
+        window.setGameState = async (status, questionNum, accepting) => {
+            if (status === 'ended' && !confirm("האם אתה בטוח שברצונך לסיים את המשחק? הכל יאופס וימחק.")) return;
+            let updates = {};
+            updates['gameState'] = { status: status, questionNum: questionNum, accepting: accepting, correctAnswer: null };
+            if (status === 'playing' && questionNum === 1) {
+                const snap = await get(ref(db, 'players'));
+                if(snap.exists()){
+                    Object.keys(snap.val()).forEach(uid => {
+                        updates[`players/${uid}/score`] = 0; updates[`players/${uid}/currentAnswer`] = null;
+                    });
+                }
+            }
+            if (status === 'ended') updates['players'] = null; 
+            update(ref(db), updates);
+        };
+
+        window.nextQuestion = async () => {
+            const snap = await get(ref(db, 'gameState/questionNum'));
+            let currentNum = snap.val() || 1;
+            let updates = {};
+            updates['gameState/questionNum'] = currentNum + 1;
+            updates['gameState/accepting'] = true;
+            updates['gameState/correctAnswer'] = null; 
+            
+            const playersSnap = await get(ref(db, 'players'));
+            if(playersSnap.exists()){
+                Object.keys(playersSnap.val()).forEach(uid => {
+                    updates[`players/${uid}/currentAnswer`] = null; 
+                });
+            }
+            await update(ref(db), updates);
+        };
+
+        window.scoreQuestion = async (correctIndex) => {
+            const parsedCorrectIndex = parseInt(correctIndex, 10);
+            let updates = {};
+            updates['gameState/accepting'] = false;
+            updates['gameState/correctAnswer'] = parsedCorrectIndex; 
+
+            const playersSnap = await get(ref(db, 'players'));
+            if(playersSnap.exists()){
+                Object.entries(playersSnap.val()).forEach(([uid, p]) => {
+                    if (p.currentAnswer !== null && p.currentAnswer !== undefined) {
+                        const studentAns = parseInt(p.currentAnswer, 10);
+                        if (studentAns === parsedCorrectIndex) {
+                            updates[`players/${uid}/score`] = (p.score || 0) + 100; // מוסיף 100 נקודות למי שצדק (אין פסילות)
+                        }
+                    }
+                });
+            }
+            await update(ref(db), updates);
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>האחוזון העליון - תלמיד</title>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body { font-family: 'Rubik', sans-serif; text-align: center; margin: 0; padding: 20px; background: linear-gradient(135deg, #74ebd5 0%, #9face6 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+        .container { width: 100%; max-width: 500px; background: rgba(255, 255, 255, 0.95); padding: 40px 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
+        h1 { color: #2c3e50; font-weight: 800; font-size: 32px; margin-bottom: 5px; }
+        .subtitle { color: #7f8c8d; font-size: 16px; margin-bottom: 30px; }
+        .hidden { display: none !important; }
+        input[type="text"] { width: 85%; padding: 15px; font-size: 20px; margin-bottom: 20px; border: 2px solid #e0e0e0; border-radius: 12px; text-align: center; font-family: 'Rubik', sans-serif; transition: border-color 0.3s; }
+        input[type="text"]:focus { outline: none; border-color: #3498db; }
+        button.action-btn { background: linear-gradient(to right, #6a11cb 0%, #2575fc 100%); color: white; border: none; padding: 15px 35px; font-size: 20px; font-weight: 600; border-radius: 30px; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; font-family: 'Rubik', sans-serif; box-shadow: 0 4px 15px rgba(37, 117, 252, 0.3); }
+        button.action-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(37, 117, 252, 0.4); }
+        .grid-options { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px; }
+        .btn-option { padding: 25px 10px; font-size: 28px; font-weight: 800; border: none; border-radius: 15px; cursor: pointer; transition: all 0.2s; color: white; box-shadow: 0 4px 0 rgba(0,0,0,0.15); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+        #opt0 { background-color: #e21b3c; } #opt1 { background-color: #1368ce; } #opt2 { background-color: #d89e00; } #opt3 { background-color: #26890c; } 
+        .btn-option:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-3px); box-shadow: 0 7px 0 rgba(0,0,0,0.15); }
+        .btn-option:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,0.15); }
+        .btn-option:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+        .selected { transform: scale(0.95) !important; opacity: 1 !important; outline: 4px solid #2c3e50; box-shadow: none !important;}
+        #feedbackMessage { margin-top: 30px; font-size: 22px; font-weight: 600; min-height: 40px; padding: 15px; border-radius: 12px; }
+        .feedback-correct { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .feedback-wrong { background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .feedback-neutral { background-color: transparent; color: #2c3e50; }
+        #statusMessage { font-size: 24px; color: #34495e; font-weight: 600; }
+        .footer-credit { margin-top: 30px; font-size: 13px; color: #bdc3c7; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="login-screen">
+            <h1>האחוזון העליון 🏆</h1>
+            <div class="subtitle">המשחק בו כולם משתתפים עד הסוף!</div>
+            <input type="text" id="playerName" placeholder="איך קוראים לך? 😎" autocomplete="off">
+            <br>
+            <button class="action-btn" onclick="joinGame()">יאללה, תכניס אותי! 🚀</button>
+        </div>
+
+        <div id="game-screen" class="hidden">
+            <div id="statusMessage">ממתינים שנתחיל... ⏳</div>
+            <div id="optionsContainer" class="grid-options hidden">
+                <button class="btn-option" onclick="submitAnswer(0)" id="opt0"><span>1️⃣</span></button>
+                <button class="btn-option" onclick="submitAnswer(1)" id="opt1"><span>2️⃣</span></button>
+                <button class="btn-option" onclick="submitAnswer(2)" id="opt2"><span>3️⃣</span></button>
+                <button class="btn-option" onclick="submitAnswer(3)" id="opt3"><span>4️⃣</span></button>
+            </div>
+            <div id="feedbackMessage" class="feedback-neutral"></div>
+        </div>
+        <div class="footer-credit">מחשבה עידו שושני | ביצוע GEMINI</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+        import { getDatabase, ref, set, onValue, update } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBG3W581QLvOO5EKnLdVR_k38aWJ86jr4Y",
+            authDomain: "toppercentilegame.firebaseapp.com",
+            databaseURL: "https://toppercentilegame-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "toppercentilegame",
+            storageBucket: "toppercentilegame.firebasestorage.app",
+            messagingSenderId: "1069121231011",
+            appId: "1:1069121231011:web:6d2d0e78224770fe800716"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+        let uid = null;
+        
+        let gameState = null;
+        let playerState = null;
+        let lastAnswerStatus = null; 
+
+        window.joinGame = () => {
+            const name = document.getElementById("playerName").value.trim();
+            if (!name) return alert("חייבים להכניס שם כדי לשחק!");
+            
+            signInAnonymously(auth).then((userCredential) => {
+                uid = userCredential.user.uid;
+                set(ref(db, 'players/' + uid), { name: name, score: 0, currentAnswer: null });
+                document.getElementById("login-screen").classList.add("hidden");
+                document.getElementById("game-screen").classList.remove("hidden");
+                
+                onValue(ref(db, 'gameState'), (snap) => { gameState = snap.val(); renderUI(); });
+                onValue(ref(db, 'players/' + uid), (snap) => { playerState = snap.val(); renderUI(); });
+            });
+        };
+
+        window.submitAnswer = (index) => {
+            if (!uid || !playerState) return;
+            update(ref(db, 'players/' + uid), { currentAnswer: index });
+        };
+
+        function setFeedback(text, className) {
+            const feedbackEl = document.getElementById("feedbackMessage");
+            feedbackEl.innerText = text; feedbackEl.className = className;
+        }
+
+        function triggerConfetti() {
+            var duration = 3000; var end = Date.now() + duration;
+            (function frame() {
+                confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#26ccff', '#a25afd', '#ff5e7e', '#88ff5a', '#fcff42', '#ffa62d', '#ff36ff'] });
+                confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#26ccff', '#a25afd', '#ff5e7e', '#88ff5a', '#fcff42', '#ffa62d', '#ff36ff'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        function renderUI() {
+            if (!gameState || !playerState) return;
+
+            const statusEl = document.getElementById("statusMessage");
+            const optionsEl = document.getElementById("optionsContainer");
+
+            if (gameState.status === 'waiting') {
+                statusEl.innerText = "ממתינים שנתחיל... ⏳"; optionsEl.classList.add("hidden"); setFeedback("", "feedback-neutral");
+            } 
+            else if (gameState.status === 'playing') {
+                statusEl.innerText = `שאלה מספר ${gameState.questionNum} 🧠`; optionsEl.classList.remove("hidden");
+                
+                if (gameState.accepting) {
+                    lastAnswerStatus = null; 
+                    if (playerState.currentAnswer === null || playerState.currentAnswer === undefined) {
+                        setFeedback("מה התשובה הנכונה? קדימה! 👇", "feedback-neutral");
+                        document.querySelectorAll('.btn-option').forEach(btn => { btn.disabled = false; btn.classList.remove('selected'); });
+                    } else {
+                        setFeedback("התשובה ננעלה! 🤞 ממתינים לתוצאות...", "feedback-neutral");
+                        document.querySelectorAll('.btn-option').forEach(btn => btn.disabled = true);
+                        document.getElementById('opt' + playerState.currentAnswer).classList.add('selected');
+                    }
+                } else {
+                    document.querySelectorAll('.btn-option').forEach(btn => btn.disabled = true);
+                    
+                    if (gameState.correctAnswer !== undefined && gameState.correctAnswer !== null) {
+                        const correctAnsNum = parseInt(gameState.correctAnswer, 10);
+                        const playerAnsNum = (playerState.currentAnswer !== null && playerState.currentAnswer !== undefined) ? parseInt(playerState.currentAnswer, 10) : null;
+
+                        if (playerAnsNum === correctAnsNum) {
+                            if(lastAnswerStatus !== 'correct') {
+                                setFeedback("אלופים! תשובה נכונה! 🎉🔥 (+100 נק')", "feedback-correct"); triggerConfetti(); lastAnswerStatus = 'correct';
+                            }
+                        } else if (playerAnsNum !== null) {
+                            if(lastAnswerStatus !== 'wrong') {
+                                setFeedback(`טעות! התשובה הייתה ${correctAnsNum + 1}. לא נורא, ממשיכים לשאלה הבאה! 💪`, "feedback-wrong"); lastAnswerStatus = 'wrong';
+                            }
+                        } else {
+                            if(lastAnswerStatus !== 'time_up') {
+                                setFeedback(`הזמן נגמר! התשובה הייתה ${correctAnsNum + 1}. ממשיכים הלאה! ⏳`, "feedback-wrong"); lastAnswerStatus = 'time_up';
+                            }
+                        }
+                    }
+                }
+            }
+            else if (gameState.status === 'ended') {
+                statusEl.innerText = "המשחק הסתיים! 🏁"; optionsEl.classList.add("hidden"); setFeedback(`הניקוד הסופי שלך: ${playerState.score} נקודות! 🙌`, "feedback-correct");
+            }
+        }
+    </script>
+</body>
+</html>
